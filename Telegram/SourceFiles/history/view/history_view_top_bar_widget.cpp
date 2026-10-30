@@ -9,6 +9,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_chat_participants.h"
 #include "apiwrap.h"
+#include "openclaw/BrowserSection.h"
+#include "openclaw/MockSeeder.h"
+#include "main/main_account.h"
 #include "base/call_delayed.h"
 #include "base/unixtime.h"
 #include "boxes/add_contact_box.h"
@@ -88,6 +91,9 @@ constexpr auto kEmojiInteractionSeenDuration = 3 * crl::time(1000);
 QString TopBarNameText(
 		not_null<PeerData*> peer,
 		const Dialogs::EntryState &state) {
+	if (peer->session().account().offlineSession() && !peer->isSelf()) {
+		return OpenClaw::PeerHeaderLabel(uint64(peer->id.value));
+	}
 	if (state.section == Dialogs::EntryState::Section::SavedSublist
 		&& state.key.sublist()
 		&& state.key.sublist()->owningHistory()->peer->isSelf()) {
@@ -477,6 +483,23 @@ void TopBarWidget::toggleInfoSection() {
 		&& (_controller->columns().thirdSectionInfoEnabled()
 			|| _controller->columns().tabbedReplacedWithInfo())) {
 		_controller->closeThirdSection();
+	} else if (_activeChat.key.peer()
+		&& _controller->session().account().offlineSession()) {
+		LOG(("OpenClaw browser: toggleInfoSection -> browser path"));
+		const auto peer = _activeChat.key.peer();
+		const auto bare = uint64(peer->id.value);
+		if (_controller->canShowThirdSection() && isThreeColumn) {
+			Core::App().settings().setThirdSectionInfoEnabled(true);
+			Core::App().saveSettingsDelayed();
+			_controller->showSection(
+				std::make_shared<OpenClaw::BrowserMemento>(
+					bare,
+					OpenClaw::BrowserSection::LastUrlFor(bare)),
+				Window::SectionShow().withThirdColumn());
+		} else {
+			_controller->resizeForThirdSection();
+			_controller->updateColumnLayout();
+		}
 	} else if (_activeChat.key.peer()) {
 		if (_controller->canShowThirdSection()) {
 			_controller->columns().setThirdSectionInfoEnabled(true);
@@ -876,7 +899,22 @@ void TopBarWidget::infoClicked() {
 	const auto key = _activeChat.key;
 	if (!key) {
 		return;
-	} else if (const auto topic = key.topic()) {
+	}
+	LOG(("OpenClaw browser: infoClicked offline=%1 hasPeer=%2"
+		).arg(_controller->session().account().offlineSession()
+		).arg(key.peer() != nullptr));
+	if (key.peer() && _controller->session().account().offlineSession()) {
+		const auto bare = uint64(key.peer()->id.value);
+		_controller->showSection(
+			std::make_shared<OpenClaw::BrowserMemento>(
+				bare,
+				OpenClaw::BrowserSection::LastUrlFor(bare)),
+			_controller->adaptive().isThreeColumn()
+				? Window::SectionShow().withThirdColumn()
+				: Window::SectionShow());
+		return;
+	}
+	if (const auto topic = key.topic()) {
 		_controller->showSection(std::make_shared<Info::Memento>(topic));
 	} else if (const auto sublist = key.sublist()) {
 		_controller->showSection(std::make_shared<Info::Memento>(sublist));

@@ -108,6 +108,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_account.h"
 #include "support/support_helper.h"
 #include "tgw/tgw_storage.h"
+#include "openclaw/MockSeeder.h"
+#include "openclaw/GatewayInterface.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/boxes/emoji_stake_box.h"
 #include "ui/chat/attach/attach_prepare.h"
@@ -5014,6 +5016,12 @@ void ApiWrap::sendMessage(
 		sendAction(action);
 	}
 	const auto clearCloudDraft = action.clearDraft && !commandOnly;
+
+	const auto offlineSession = _session->account().offlineSession();
+	const auto liveGateway = offlineSession
+		? OpenClaw::ActiveGateway()
+		: nullptr;
+
 	const auto draftTopicRootId = action.replyTo.topicRootId;
 	const auto draftMonoforumPeerId = action.replyTo.monoforumPeerId;
 	const auto replyTo = action.replyTo.messageId
@@ -5200,6 +5208,21 @@ void ApiWrap::sendMessage(
 			.effectId = action.options.effectId,
 			.suggest = HistoryMessageSuggestInfo(action.options),
 		}, sending, media);
+		if (offlineSession) {
+			if (liveGateway) {
+				const auto replyToId = action.replyTo.messageId
+					? int64(action.replyTo.messageId.msg.bare)
+					: int64(0);
+				liveGateway->sendMessage(
+					peerToUser(peer->id).bare,
+					sending.text,
+					replyToId,
+					nullptr,
+					nullptr);
+			}
+			isFirst = false;
+			continue;
+		}
 		const auto done = [=](
 				const MTPUpdates &result,
 				const MTP::Response &response) {
@@ -5334,6 +5357,15 @@ void ApiWrap::sendBotStart(
 		Fn<void(bool)> finished,
 		bool commandOnly) {
 	Expects(bot->isBot());
+
+	if (_session->account().offlineSession()) {
+		const auto target = chat ? chat : bot.get();
+		auto message = MessageToSend(
+			Api::SendAction(_session->data().history(target)));
+		message.textWithTags = { u"/start"_q, TextWithTags::Tags() };
+		sendMessage(std::move(message));
+		return;
+	}
 
 	const auto report = finished ? finished : Fn<void(bool)>([](bool) {});
 	if (chat && chat->isChannel() && !chat->isMegagroup()) {

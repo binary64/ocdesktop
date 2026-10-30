@@ -67,6 +67,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/player/media_player_instance.h"
 #include "media/player/media_player_panel.h"
 #include "media/player/media_player_widget.h"
+#include "main/main_account.h"
+#include "openclaw/BrowserSection.h"
 #include "settings/sections/settings_premium.h"
 #include "storage/storage_account.h"
 #include "ui/boxes/confirm_box.h"
@@ -3177,6 +3179,12 @@ auto MainWidget::thirdSectionForCurrentMainSection(
 -> std::shared_ptr<Window::SectionMemento> {
 	if (_thirdSectionFromStack) {
 		return std::move(_thirdSectionFromStack);
+	} else if (session().account().offlineSession() && key.peer()) {
+		const auto bare = uint64(key.peer()->id.value);
+		LOG(("OpenClaw browser: thirdSectionForCurrentMainSection -> browser"));
+		return std::make_shared<OpenClaw::BrowserMemento>(
+			bare,
+			OpenClaw::BrowserSection::LastUrlFor(bare));
 	} else if (const auto topic = key.topic()) {
 		return std::make_shared<Info::Memento>(topic);
 	} else if (const auto sublist = key.sublist()

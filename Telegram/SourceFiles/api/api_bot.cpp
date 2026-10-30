@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "inline_bots/bot_attach_web_view.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "main/main_account.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
 #include "payments/payments_checkout_process.h"
@@ -64,6 +65,12 @@ void SendBotCallbackData(
 	}
 	const auto history = item->history();
 	const auto session = &history->session();
+	if (session->account().offlineSession()) {
+		if (done) {
+			done();
+		}
+		return;
+	}
 	const auto owner = &history->owner();
 	const auto api = &session->api();
 	const auto bot = item->getMessageBot();
