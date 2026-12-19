@@ -11,6 +11,12 @@ name: AppImage (Hermes mock build).
 
 on:
   workflow_dispatch:
+    inputs:
+      deps_tag:
+        description: 'ocdesktop-deps image tag to build against (e.g. rebase-v7.5.3).'
+        type: string
+        required: false
+        default: latest
   push:
     branches:
       - main
@@ -62,7 +68,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pull prebuilt deps image.
-        run: docker pull "${{ steps.img.outputs.ref }}:latest"
+        run: docker pull "${{ steps.img.outputs.ref }}:${{ inputs.deps_tag || 'latest' }}"
 
       - name: Telegram Desktop app build.
         run: |
@@ -70,7 +76,7 @@ jobs:
             -u $(id -u) \
             -v $PWD:/usr/src/tdesktop \
             -e CONFIG=Release \
-            "${{ steps.img.outputs.ref }}:latest" \
+            "${{ steps.img.outputs.ref }}:${{ inputs.deps_tag || 'latest' }}" \
             /usr/src/tdesktop/Telegram/build/docker/centos_env/build.sh \
             -D CMAKE_CONFIGURATION_TYPES=Release \
             -D TDESKTOP_API_TEST=ON \

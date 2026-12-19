@@ -72,15 +72,56 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Ref-aware tags: main keeps publishing :latest / :buildcache; any other
+      # branch publishes :<branch-slug> and writes its own
+      # :buildcache-<branch-slug>, so a branch build can never overwrite the
+      # image or cache that main's AppImage builds consume.
+      - name: Compute image tags.
+        id: tags
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" = "refs/heads/main" ]; then
+            primary=latest
+            cache=buildcache
+          else
+            name="${REF#refs/heads/}"
+            slug=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_.-]/-/g')
+            primary="$slug"
+            cache="buildcache-$slug"
+          fi
+          echo "primary=$primary" >> "$GITHUB_OUTPUT"
+          echo "cache=$cache" >> "$GITHUB_OUTPUT"
+          echo "ref=$REF primary=$primary cache=$cache"
+
+      - name: Guard main-only tags.
+        env:
+          REF: ${{ github.ref }}
+          PRIMARY: ${{ steps.tags.outputs.primary }}
+          CACHE: ${{ steps.tags.outputs.cache }}
+        run: |
+          if [ -z "$PRIMARY" ] || [ -z "$CACHE" ]; then
+            echo "::error::empty image tag (primary='$PRIMARY' cache='$CACHE')"; exit 1
+          fi
+          if [ "$REF" != "refs/heads/main" ]; then
+            if [ "$PRIMARY" = "latest" ] || [ "$PRIMARY" = "buildcache" ] || [ "$CACHE" = "buildcache" ]; then
+              echo "::error::ref $REF must not push :$PRIMARY / cache :$CACHE (main-only tags)"; exit 1
+            fi
+          fi
+          echo "ok: $REF -> :$PRIMARY, cache :$CACHE"
+
       - name: Build and push deps image.
         uses: docker/build-push-action@v7
         with:
           context: Telegram/build/docker/centos_env
           push: true
           tags: |
-            ${{ steps.img.outputs.ref }}:latest
+            ${{ steps.img.outputs.ref }}:${{ steps.tags.outputs.primary }}
             ${{ steps.img.outputs.ref }}:${{ github.sha }}
           # Registry-backed layer cache: incremental dep bumps reuse unchanged
-          # layers instead of recompiling Qt/FFmpeg from zero.
-          cache-from: type=registry,ref=${{ steps.img.outputs.ref }}:buildcache
-          cache-to: type=registry,ref=${{ steps.img.outputs.ref }}:buildcache,mode=max
+          # layers instead of recompiling Qt/FFmpeg from zero. Branches read
+          # main's cache plus their own, and write only their own.
+          cache-from: |
+            type=registry,ref=${{ steps.img.outputs.ref }}:buildcache
+            type=registry,ref=${{ steps.img.outputs.ref }}:${{ steps.tags.outputs.cache }}
+          cache-to: type=registry,ref=${{ steps.img.outputs.ref }}:${{ steps.tags.outputs.cache }},mode=max
