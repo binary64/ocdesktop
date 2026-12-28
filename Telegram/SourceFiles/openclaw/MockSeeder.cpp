@@ -92,7 +92,8 @@ constexpr auto kSelfBareId = uint64(1);
 		MTPPeerColor(),
 		MTPint(), // bot_active_users
 		MTPlong(), // bot_verification_icon
-		MTPlong()); // send_paid_messages_stars
+		MTPlong(), // send_paid_messages_stars
+		MTPlong()); // linked_community_id
 }
 
 [[nodiscard]] MTPMessage MakeMessage(const GatewayMessage &msg) {
@@ -143,7 +144,8 @@ constexpr auto kSelfBareId = uint64(1);
 		MTPlong(), // paid_message_stars
 		MTPSuggestedPost(),
 		MTPint(), // schedule_repeat_period
-		MTPstring()); // summary_from_language
+		MTPstring(), // summary_from_language
+		MTPRichMessage()); // rich_message
 }
 
 [[nodiscard]] MTPDialog MakeDialog(const GatewayDialog &dialog) {

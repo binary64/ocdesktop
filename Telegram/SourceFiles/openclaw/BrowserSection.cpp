@@ -16,6 +16,7 @@ This file is part of the OCDesktop fork of Telegram Desktop.
 #include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 
+#include <QtCore/QUrl>
 #include <QtGui/QPainter>
 #include <map>
 
@@ -212,7 +213,7 @@ void BrowserSection::resizeEvent(QResizeEvent *e) {
 }
 
 void BrowserSection::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 	p.fillRect(e->rect(), st::windowBg);
 }
 
