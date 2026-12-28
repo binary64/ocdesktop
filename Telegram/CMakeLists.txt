@@ -3257,12 +3257,14 @@ PRIVATE
 # the OCDESKTOP_SENTRY_DSN environment variable, or from a gitignored
 # Telegram/.sentry-dsn file. Runtime env var of the same name overrides both
 # (see openclaw/SentryReporter.cpp). Absent = crash reporting disabled.
-if (DEFINED ENV{OCDESKTOP_SENTRY_DSN} AND NOT "$ENV{OCDESKTOP_SENTRY_DSN}" STREQUAL "")
+set(ocdesktop_sentry_dsn "")
+if (DEFINED ENV{OCDESKTOP_SENTRY_DSN})
     set(ocdesktop_sentry_dsn "$ENV{OCDESKTOP_SENTRY_DSN}")
-elseif (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.sentry-dsn)
+endif()
+if (ocdesktop_sentry_dsn STREQUAL "" AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.sentry-dsn)
     file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/.sentry-dsn ocdesktop_sentry_dsn LIMIT_COUNT 1)
 endif()
-if (DEFINED ocdesktop_sentry_dsn AND NOT "${ocdesktop_sentry_dsn}" STREQUAL "")
+if (NOT ocdesktop_sentry_dsn STREQUAL "")
     target_compile_definitions(Telegram
     PRIVATE
         OCDESKTOP_SENTRY_DSN="${ocdesktop_sentry_dsn}"
